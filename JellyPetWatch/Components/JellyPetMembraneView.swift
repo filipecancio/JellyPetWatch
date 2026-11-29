@@ -3,7 +3,7 @@ import SpriteKit
 import simd
 
 /// Cena GPU SpriteKit/Metal que atualiza os uniformes do shader SDF + `smin` + Liquid Glass a 60 FPS
-/// com física de oscilador harmônico subamortecido 360° (idêntico ao `membrana-ios`).
+/// com física de oscilador harmônico subamortecido 360° (carregado de `JellyPetSDFShader.fsh`).
 final class JellyPetShaderScene: SKScene {
     private static let pixelTexture: SKTexture = {
         let bytes: [UInt8] = [255, 255, 255, 255]
@@ -17,7 +17,7 @@ final class JellyPetShaderScene: SKScene {
         size: CGSize(width: 184, height: 184)
     )
 
-    // Uniformes compartilhados com o shader GPU
+    // Uniformes compartilhados com o shader GPU (.fsh)
     // Nota: `u_time` é reservado pelo SpriteKit, por isso usamos `u_anim_time`.
     private let uSize = SKUniform(name: "u_size", vectorFloat2: vector_float2(180, 180))
     private let uPetCenter = SKUniform(name: "u_pet_center", vectorFloat2: vector_float2(90, 90))
@@ -63,8 +63,7 @@ final class JellyPetShaderScene: SKScene {
         scaleMode = .resizeFill
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
 
-        let shader = SKShader(
-            source: JellyPetSDFShader.fragmentSource,
+        let shader = JellyPetSDFShader.makeShader(
             uniforms: [
                 uSize,
                 uPetCenter,

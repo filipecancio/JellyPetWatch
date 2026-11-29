@@ -7,22 +7,22 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ABAA811B30BC2843006644DE /* JellyPetSDFShader.fsh in Resources */ = {isa = PBXBuildFile; fileRef = ABAA811A30BC2843006644DE /* JellyPetSDFShader.fsh */; };
 		B10000012B00000100000001 /* JellyPetWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000012B00000100000001 /* JellyPetWatchApp.swift */; };
 		B10000022B00000100000001 /* JellyPetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000022B00000100000001 /* JellyPetState.swift */; };
 		B10000032B00000100000001 /* JellyPetMembraneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000032B00000100000001 /* JellyPetMembraneView.swift */; };
 		B10000042B00000100000001 /* JellyPetSDFShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000042B00000100000001 /* JellyPetSDFShader.swift */; };
-		B10000052B00000100000001 /* JellyPetMembrane.metal in Sources */ = {isa = PBXBuildFile; fileRef = B20000052B00000100000001 /* JellyPetMembrane.metal */; };
 		B10000062B00000100000001 /* JellyPetWatchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000062B00000100000001 /* JellyPetWatchScreen.swift */; };
 		B10000072B00000100000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20000072B00000100000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		ABAA811A30BC2843006644DE /* JellyPetSDFShader.fsh */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.glsl; path = JellyPetSDFShader.fsh; sourceTree = "<group>"; };
 		B00000012B00000100000001 /* JellyPetWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JellyPetWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20000012B00000100000001 /* JellyPetWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyPetWatchApp.swift; sourceTree = "<group>"; };
 		B20000022B00000100000001 /* JellyPetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyPetState.swift; sourceTree = "<group>"; };
 		B20000032B00000100000001 /* JellyPetMembraneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyPetMembraneView.swift; sourceTree = "<group>"; };
 		B20000042B00000100000001 /* JellyPetSDFShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyPetSDFShader.swift; sourceTree = "<group>"; };
-		B20000052B00000100000001 /* JellyPetMembrane.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = JellyPetMembrane.metal; sourceTree = "<group>"; };
 		B20000062B00000100000001 /* JellyPetWatchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyPetWatchScreen.swift; sourceTree = "<group>"; };
 		B20000072B00000100000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -87,7 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				B20000042B00000100000001 /* JellyPetSDFShader.swift */,
-				B20000052B00000100000001 /* JellyPetMembrane.metal */,
+				ABAA811A30BC2843006644DE /* JellyPetSDFShader.fsh */,
 			);
 			path = Shaders;
 			sourceTree = "<group>";
@@ -160,6 +160,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000072B00000100000001 /* Assets.xcassets in Resources */,
+				ABAA811B30BC2843006644DE /* JellyPetSDFShader.fsh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -174,7 +175,6 @@
 				B10000022B00000100000001 /* JellyPetState.swift in Sources */,
 				B10000032B00000100000001 /* JellyPetMembraneView.swift in Sources */,
 				B10000042B00000100000001 /* JellyPetSDFShader.swift in Sources */,
-				B10000052B00000100000001 /* JellyPetMembrane.metal in Sources */,
 				B10000062B00000100000001 /* JellyPetWatchScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -298,6 +298,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = FJ8W629MPK;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = JellyPet;
@@ -327,6 +328,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = FJ8W629MPK;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = JellyPet;
