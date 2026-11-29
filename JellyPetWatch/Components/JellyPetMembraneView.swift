@@ -1,47 +1,46 @@
 import SwiftUI
 import SpriteKit
+import WatchKit
 import simd
 
-/// Cena GPU SpriteKit/Metal que atualiza os uniformes do shader SDF + `smin` + Liquid Glass a 60 FPS
-/// com física de oscilador harmônico subamortecido 360° (idêntico ao `membrana-ios`).
+/// Cena 100% em Swift usando nós nativos do SpriteKit (`SKShapeNode`, `SKNode`),
+/// sem `SKShader` e sem código GLSL/Metal em string.
+/// Reconstrói o bichinho gelatinoso (orelhinhas, corpo com fusão orgânica, gota de snack,
+/// brilho Liquid Glass e rosto Kawaii) diretamente com geometria `CGPath` e `SKShapeNode` a 60 FPS.
 final class JellyPetShaderScene: SKScene {
-    private static let pixelTexture: SKTexture = {
-        let bytes: [UInt8] = [255, 255, 255, 255]
-        let data = Data(bytes)
-        return SKTexture(data: data, size: CGSize(width: 1, height: 1))
-    }()
+    // MARK: - Camadas de Fundo (Orbes e Grade Óptica)
+    private let bgGridNode = SKShapeNode()
+    private let bgOrb1Node = SKShapeNode(circleOfRadius: 48)
+    private let bgOrb2Node = SKShapeNode(circleOfRadius: 44)
 
-    private let quadNode = SKSpriteNode(
-        texture: JellyPetShaderScene.pixelTexture,
-        color: .white,
-        size: CGSize(width: 184, height: 184)
-    )
+    // MARK: - Nós do Corpo Gelatinoso (SKShapeNode)
+    private let outerGlowNode = SKShapeNode()
+    private let leftEarNode = SKShapeNode(circleOfRadius: 11)
+    private let rightEarNode = SKShapeNode(circleOfRadius: 11)
+    private let membraneBridgeNode = SKShapeNode()
+    private let touchBlobNode = SKShapeNode(circleOfRadius: 23)
+    private let snackDropNode = SKShapeNode(circleOfRadius: 14)
+    private let mainBodyNode = SKShapeNode()
+    private let specularHighlightNode = SKShapeNode()
+    private let innerRimNode = SKShapeNode()
 
-    // Uniformes compartilhados com o shader GPU
-    // Nota: `u_time` é reservado pelo SpriteKit, por isso usamos `u_anim_time`.
-    private let uSize = SKUniform(name: "u_size", vectorFloat2: vector_float2(180, 180))
-    private let uPetCenter = SKUniform(name: "u_pet_center", vectorFloat2: vector_float2(90, 90))
-    private let uPetHalfSize = SKUniform(name: "u_pet_half_size", vectorFloat2: vector_float2(34, 30))
-    private let uPetRadius = SKUniform(name: "u_pet_radius", float: 28.0)
-    private let uTouchCenter = SKUniform(name: "u_touch_center", vectorFloat2: vector_float2(90, 90))
-    private let uTouchRadius = SKUniform(name: "u_touch_radius", float: 22.0)
-    private let uSnackCenter = SKUniform(name: "u_snack_center", vectorFloat2: vector_float2(90, -40))
-    private let uSnackRadius = SKUniform(name: "u_snack_radius", float: 0.0)
-    private let uBlendK = SKUniform(name: "u_blend_k", float: 30.0)
-    private let uRefraction = SKUniform(name: "u_refraction", float: 0.82)
-    private let uPetting = SKUniform(name: "u_petting", float: 0.0)
-    private let uBlink = SKUniform(name: "u_blink", float: 0.0)
-    private let uAnimTime = SKUniform(name: "u_anim_time", float: 0.0)
-    private let uBodyColor = SKUniform(name: "u_body_color", vectorFloat3: vector_float3(1.0, 0.48, 0.78))
-    private let uAccentColor = SKUniform(name: "u_accent_color", vectorFloat3: vector_float3(1.0, 0.22, 0.42))
+    // MARK: - Nós do Rosto Kawaii
+    private let faceContainer = SKNode()
+    private let leftBlushNode = SKShapeNode(ellipseOf: CGSize(width: 14, height: 9))
+    private let rightBlushNode = SKShapeNode(ellipseOf: CGSize(width: 14, height: 9))
+    private let leftEyeNode = SKShapeNode()
+    private let rightEyeNode = SKShapeNode()
+    private let leftSparkleNode = SKShapeNode(circleOfRadius: 1.7)
+    private let rightSparkleNode = SKShapeNode(circleOfRadius: 1.7)
+    private let mouthNode = SKShapeNode()
 
-    // Estado físico 2D para retorno elástico com mola subamortecida (Spring Physics)
+    // MARK: - Estado Físico 2D (Oscilador Harmônico Subamortecido 360°)
     var isDragging: Bool = false
     var targetTouchOffset: CGSize = .zero
     private var currentTouchOffset: CGSize = .zero
     private var touchVelocity: CGSize = .zero
 
-    // Animação de gota de Snack se fundindo via smin
+    // Animação de gota de Snack
     private var snackProgress: Double = -1.0
 
     // Estado vindo do modelo SwiftUI
@@ -59,47 +58,141 @@ final class JellyPetShaderScene: SKScene {
 
     override func sceneDidLoad() {
         super.sceneDidLoad()
-        backgroundColor = .black
+        backgroundColor = UIColor(red: 0.04, green: 0.05, blue: 0.10, alpha: 1.0)
         scaleMode = .resizeFill
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
 
-        let shader = SKShader(
-            source: JellyPetSDFShader.fragmentSource,
-            uniforms: [
-                uSize,
-                uPetCenter,
-                uPetHalfSize,
-                uPetRadius,
-                uTouchCenter,
-                uTouchRadius,
-                uSnackCenter,
-                uSnackRadius,
-                uBlendK,
-                uRefraction,
-                uPetting,
-                uBlink,
-                uAnimTime,
-                uBodyColor,
-                uAccentColor
-            ]
-        )
-        quadNode.shader = shader
-        quadNode.position = .zero
-        quadNode.size = size
-        if quadNode.parent == nil {
-            addChild(quadNode)
+        setupBackgroundNodes()
+        setupJellyBodyNodes()
+        setupKawaiiFaceNodes()
+    }
+
+    private func setupBackgroundNodes() {
+        bgOrb1Node.strokeColor = .clear
+        bgOrb1Node.blendMode = .add
+        bgOrb1Node.zPosition = -10
+        addChild(bgOrb1Node)
+
+        bgOrb2Node.strokeColor = .clear
+        bgOrb2Node.blendMode = .add
+        bgOrb2Node.zPosition = -9
+        addChild(bgOrb2Node)
+
+        bgGridNode.strokeColor = UIColor(white: 1.0, alpha: 0.055)
+        bgGridNode.lineWidth = 1.0
+        bgGridNode.zPosition = -8
+        addChild(bgGridNode)
+        rebuildGridPath()
+    }
+
+    private func setupJellyBodyNodes() {
+        outerGlowNode.strokeColor = .clear
+        outerGlowNode.blendMode = .add
+        outerGlowNode.zPosition = 0
+        addChild(outerGlowNode)
+
+        for ear in [leftEarNode, rightEarNode] {
+            ear.lineWidth = 1.8
+            ear.zPosition = 1
+            addChild(ear)
         }
+
+        membraneBridgeNode.lineWidth = 1.5
+        membraneBridgeNode.zPosition = 2
+        addChild(membraneBridgeNode)
+
+        touchBlobNode.lineWidth = 1.8
+        touchBlobNode.zPosition = 3
+        addChild(touchBlobNode)
+
+        snackDropNode.lineWidth = 1.5
+        snackDropNode.zPosition = 4
+        snackDropNode.isHidden = true
+        addChild(snackDropNode)
+
+        mainBodyNode.lineWidth = 2.2
+        mainBodyNode.zPosition = 5
+        addChild(mainBodyNode)
+
+        innerRimNode.fillColor = .clear
+        innerRimNode.lineWidth = 1.5
+        innerRimNode.zPosition = 6
+        addChild(innerRimNode)
+
+        specularHighlightNode.strokeColor = .clear
+        specularHighlightNode.fillColor = UIColor(white: 1.0, alpha: 0.52)
+        specularHighlightNode.zPosition = 7
+        addChild(specularHighlightNode)
+    }
+
+    private func setupKawaiiFaceNodes() {
+        faceContainer.zPosition = 10
+        addChild(faceContainer)
+
+        let blushColor = UIColor(red: 1.0, green: 0.30, blue: 0.55, alpha: 0.50)
+        for blush in [leftBlushNode, rightBlushNode] {
+            blush.fillColor = blushColor
+            blush.strokeColor = .clear
+            faceContainer.addChild(blush)
+        }
+        leftBlushNode.position = CGPoint(x: -18.5, y: -4.5)
+        rightBlushNode.position = CGPoint(x: 18.5, y: -4.5)
+
+        let featureDark = UIColor(red: 0.10, green: 0.05, blue: 0.16, alpha: 0.94)
+        for eye in [leftEyeNode, rightEyeNode] {
+            eye.fillColor = featureDark
+            eye.strokeColor = featureDark
+            eye.lineWidth = 2.6
+            eye.lineCap = .round
+            faceContainer.addChild(eye)
+        }
+        leftEyeNode.position = CGPoint(x: -11.5, y: 2.5)
+        rightEyeNode.position = CGPoint(x: 11.5, y: 2.5)
+
+        for sparkle in [leftSparkleNode, rightSparkleNode] {
+            sparkle.fillColor = .white
+            sparkle.strokeColor = .clear
+        }
+        leftSparkleNode.position = CGPoint(x: -1.4, y: 1.5)
+        rightSparkleNode.position = CGPoint(x: -1.4, y: 1.5)
+        leftEyeNode.addChild(leftSparkleNode)
+        rightEyeNode.addChild(rightSparkleNode)
+
+        mouthNode.strokeColor = featureDark
+        mouthNode.fillColor = .clear
+        mouthNode.lineWidth = 2.4
+        mouthNode.lineCap = .round
+        faceContainer.addChild(mouthNode)
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
-        quadNode.size = size
+        rebuildGridPath()
     }
 
-    /// Dispara uma gota gelatinosa do topo da tela que cai e se funde ao bichinho via `smin`
+    private func rebuildGridPath() {
+        let w = max(size.width, 180)
+        let h = max(size.height, 180)
+        let path = CGMutablePath()
+        let step: CGFloat = 20.0
+        var x = -w * 0.5
+        while x <= w * 0.5 {
+            path.move(to: CGPoint(x: x, y: -h * 0.5))
+            path.addLine(to: CGPoint(x: x, y: h * 0.5))
+            x += step
+        }
+        var y = -h * 0.5
+        while y <= h * 0.5 {
+            path.move(to: CGPoint(x: -w * 0.5, y: y))
+            path.addLine(to: CGPoint(x: w * 0.5, y: y))
+            y += step
+        }
+        bgGridNode.path = path
+    }
+
+    /// Dispara uma gota gelatinosa do topo da tela que cai e se funde ao bichinho
     func triggerSnackDrop() {
         snackProgress = 0.0
-        // Dá um pequeno impulso vertical alegre na mola
         touchVelocity.height -= 190.0
     }
 
@@ -123,15 +216,10 @@ final class JellyPetShaderScene: SKScene {
 
         onTick?(dt)
 
-        let w = Float(max(size.width, 1))
-        let h = Float(max(size.height, 1))
-        uSize.vectorFloat2Value = vector_float2(w, h)
-
-        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.53)
+        let minDim = max(min(size.width, size.height), 160.0)
 
         // 1. Integração da mola subamortecida 360° (Spring-Damper Oscillator)
         if isDragging {
-            // Segue o dedo com leve elasticidade orgânica
             let followRate = min(1.0, dt * 24.0)
             let prevOffset = currentTouchOffset
             currentTouchOffset.width += (targetTouchOffset.width - currentTouchOffset.width) * followRate
@@ -139,7 +227,6 @@ final class JellyPetShaderScene: SKScene {
             touchVelocity.width = (currentTouchOffset.width - prevOffset.width) / dt * 0.4
             touchVelocity.height = (currentTouchOffset.height - prevOffset.height) / dt * 0.4
         } else {
-            // Oscilador harmônico subamortecido para efeito jelly vibrante ao soltar
             let stiffness: Double = 210.0
             let damping: Double = 11.5
             let ax = -stiffness * currentTouchOffset.width - damping * touchVelocity.width
@@ -151,88 +238,274 @@ final class JellyPetShaderScene: SKScene {
             currentTouchOffset.height += touchVelocity.height * dt
         }
 
-        // 2. Respiração contínua + Squash & Stretch guiado pelo deslocamento elástico
-        let t = Float(currentTime)
-        uAnimTime.floatValue = t
+        // Converte coordenadas de toque do SwiftUI (Y para baixo) para SpriteKit (Y para cima)
+        let skOffset = CGPoint(x: currentTouchOffset.width, y: -currentTouchOffset.height)
 
+        // 2. Cores Liquid Glass
+        let bodyUIColor = UIColor(
+            red: CGFloat(bodyRGB.x),
+            green: CGFloat(bodyRGB.y),
+            blue: CGFloat(bodyRGB.z),
+            alpha: 0.86
+        )
+        let accentUIColor = UIColor(
+            red: CGFloat(accentRGB.x),
+            green: CGFloat(accentRGB.y),
+            blue: CGFloat(accentRGB.z),
+            alpha: 0.82
+        )
+        let rimColor = UIColor(
+            red: min(1.0, CGFloat(bodyRGB.x) * 0.45 + 0.55),
+            green: min(1.0, CGFloat(bodyRGB.y) * 0.45 + 0.55),
+            blue: min(1.0, CGFloat(bodyRGB.z) * 0.45 + 0.55),
+            alpha: 0.85
+        )
+
+        // 3. Animação dos orbes de fundo
+        let t = CGFloat(currentTime)
+        bgOrb1Node.position = CGPoint(x: cos(t * 0.7) * 26.0 - 20.0, y: sin(t * 0.9) * 20.0 + 18.0)
+        bgOrb1Node.fillColor = bodyUIColor.withAlphaComponent(0.18)
+        bgOrb2Node.position = CGPoint(x: sin(t * 0.6) * 24.0 + 22.0, y: cos(t * 0.8) * 18.0 - 16.0)
+        bgOrb2Node.fillColor = accentUIColor.withAlphaComponent(0.16)
+
+        // 4. Respiração + Squash & Stretch do corpo principal
         let breath = sin(t * 2.6) * 1.8
-        let stretchX = Float(abs(currentTouchOffset.width) * 0.14 - abs(currentTouchOffset.height) * 0.08)
-        let stretchY = Float(abs(currentTouchOffset.height) * 0.14 - abs(currentTouchOffset.width) * 0.08)
+        let stretchX = abs(skOffset.x) * 0.14 - abs(skOffset.y) * 0.08
+        let stretchY = abs(skOffset.y) * 0.14 - abs(skOffset.x) * 0.08
 
-        let baseHalfW: Float = min(w, h) * 0.215
-        let baseHalfH: Float = min(w, h) * 0.190
+        let baseHalfW = minDim * 0.215
+        let baseHalfH = minDim * 0.190
         let halfW = max(20.0, baseHalfW + breath + stretchX)
         let halfH = max(18.0, baseHalfH - breath * 0.7 + stretchY)
+        let cornerRadius = min(halfW, halfH) * 0.88
 
-        // O centro do corpo acompanha parte do puxão elástico
-        let petCenterX = Float(center.x + currentTouchOffset.width * 0.18)
-        let petCenterY = Float(center.y + currentTouchOffset.height * 0.18)
-        uPetCenter.vectorFloat2Value = vector_float2(petCenterX, petCenterY)
-        uPetHalfSize.vectorFloat2Value = vector_float2(halfW, halfH)
-        uPetRadius.floatValue = min(halfW, halfH) * 0.88
+        let petCenter = CGPoint(
+            x: skOffset.x * 0.18,
+            y: -size.height * 0.03 + skOffset.y * 0.18
+        )
 
-        // 3. Posição da Esfera de Carinho (fundida ao corpo via smin)
-        let maxPull = Double(min(w, h) * 0.34)
-        let dist = hypot(currentTouchOffset.width, currentTouchOffset.height)
-        let clampedOffset: CGSize
-        if dist > maxPull && dist > 0 {
-            let scale = maxPull / dist
-            clampedOffset = CGSize(width: currentTouchOffset.width * scale, height: currentTouchOffset.height * scale)
-        } else {
-            clampedOffset = currentTouchOffset
+        let bodyRect = CGRect(x: -halfW, y: -halfH, width: halfW * 2, height: halfH * 2)
+        mainBodyNode.path = CGPath(
+            roundedRect: bodyRect,
+            cornerWidth: cornerRadius,
+            cornerHeight: cornerRadius,
+            transform: nil
+        )
+        mainBodyNode.position = petCenter
+        mainBodyNode.fillColor = bodyUIColor
+        mainBodyNode.strokeColor = rimColor
+
+        // Brilho Fresnel interno e reflexo especular Blinn-Phong no topo
+        let innerRect = bodyRect.insetBy(dx: 3.0, dy: 3.0)
+        innerRimNode.path = CGPath(
+            roundedRect: innerRect,
+            cornerWidth: max(4, cornerRadius - 3),
+            cornerHeight: max(4, cornerRadius - 3),
+            transform: nil
+        )
+        innerRimNode.position = petCenter
+        innerRimNode.strokeColor = UIColor(white: 1.0, alpha: 0.35)
+
+        let specRect = CGRect(x: -halfW * 0.52, y: halfH * 0.32, width: halfW * 0.72, height: halfH * 0.32)
+        specularHighlightNode.path = CGPath(ellipseIn: specRect, transform: nil)
+        specularHighlightNode.position = petCenter
+        specularHighlightNode.zRotation = 0.22
+
+        // Brilho externo atmosférico
+        let glowRect = bodyRect.insetBy(dx: -12, dy: -12)
+        outerGlowNode.path = CGPath(
+            roundedRect: glowRect,
+            cornerWidth: cornerRadius + 10,
+            cornerHeight: cornerRadius + 10,
+            transform: nil
+        )
+        outerGlowNode.position = petCenter
+        outerGlowNode.fillColor = bodyUIColor.withAlphaComponent(0.18)
+
+        // 5. Orelhinhas animadas
+        let earWiggle = sin(t * 2.8) * 2.2
+        leftEarNode.position = CGPoint(
+            x: petCenter.x - halfW * 0.58 - earWiggle * 0.4,
+            y: petCenter.y + halfH + 3.0 - earWiggle
+        )
+        rightEarNode.position = CGPoint(
+            x: petCenter.x + halfW * 0.58 - earWiggle * 0.4,
+            y: petCenter.y + halfH + 3.0 + earWiggle
+        )
+        for ear in [leftEarNode, rightEarNode] {
+            ear.fillColor = bodyUIColor
+            ear.strokeColor = rimColor
         }
 
-        let touchX = Float(center.x + clampedOffset.width)
-        let touchY = Float(center.y + clampedOffset.height)
-        uTouchCenter.vectorFloat2Value = vector_float2(touchX, touchY)
-        uTouchRadius.floatValue = min(w, h) * 0.135
+        // 6. Esfera de toque e ponte de membrana elástica (controlada por crownTension / blendK)
+        let maxPull = minDim * 0.34
+        let dist = hypot(skOffset.x, skOffset.y)
+        let clampedTouch: CGPoint
+        if dist > maxPull && dist > 0 {
+            let scale = maxPull / dist
+            clampedTouch = CGPoint(x: skOffset.x * scale, y: -size.height * 0.03 + skOffset.y * scale)
+        } else {
+            clampedTouch = CGPoint(x: skOffset.x, y: -size.height * 0.03 + skOffset.y)
+        }
 
-        // 4. Animação da gota de Snack se fundindo via smin
+        let touchRadius = minDim * 0.135
+        let tensionScale = CGFloat((blendK - 14.0) / (52.0 - 14.0))
+        touchBlobNode.position = clampedTouch
+        touchBlobNode.fillColor = accentUIColor
+        touchBlobNode.strokeColor = rimColor
+        touchBlobNode.setScale(0.85 + tensionScale * 0.30)
+
+        updateMembraneBridge(
+            from: petCenter,
+            bodyRadius: min(halfW, halfH) * 0.78,
+            to: clampedTouch,
+            touchRadius: touchRadius * (0.85 + tensionScale * 0.30),
+            tensionFactor: tensionScale,
+            fillColor: accentUIColor,
+            strokeColor: rimColor
+        )
+
+        // 7. Gota de Snack caindo do topo
         if snackProgress >= 0.0 {
+            snackDropNode.isHidden = false
             snackProgress += dt * 1.45
             if snackProgress >= 1.0 {
                 snackProgress = -1.0
-                uSnackRadius.floatValue = 0.0
-                // Rebote elástico quando a gota termina de fundir no corpo
+                snackDropNode.isHidden = true
                 touchVelocity.height += 150.0
             } else {
-                let p = Float(snackProgress)
+                let p = CGFloat(snackProgress)
                 let eased = p * p * (3.0 - 2.0 * p)
-                let startY: Float = 14.0
-                let currentY = startY + (petCenterY - startY) * eased
-                uSnackCenter.vectorFloat2Value = vector_float2(petCenterX, currentY)
-                uSnackRadius.floatValue = (1.0 - p * 0.35) * (min(w, h) * 0.085)
+                let startY = size.height * 0.42
+                let currentY = startY + (petCenter.y - startY) * eased
+                snackDropNode.position = CGPoint(x: petCenter.x, y: currentY)
+                snackDropNode.setScale(1.0 - p * 0.35)
+                snackDropNode.fillColor = accentUIColor
+                snackDropNode.strokeColor = rimColor
             }
         } else {
-            uSnackRadius.floatValue = 0.0
+            snackDropNode.isHidden = true
         }
 
-        // 5. Suavização da expressão de carinho e piscada natural dos olhos
+        // 8. Rosto Kawaii acompanhando a deformação elástica
         let rate = Float(min(1.0, dt * 8.0))
         smoothedPetting += (pettingTarget - smoothedPetting) * rate
-        uPetting.floatValue = smoothedPetting
 
+        let pullOffset = CGPoint(
+            x: (clampedTouch.x - petCenter.x) * 0.28,
+            y: (clampedTouch.y - petCenter.y) * 0.28
+        )
+        faceContainer.position = CGPoint(
+            x: petCenter.x + pullOffset.x,
+            y: petCenter.y + pullOffset.y - sin(t * 3.0) * 1.2
+        )
+
+        let blushAlpha = CGFloat(0.42 + smoothedPetting * 0.35)
+        leftBlushNode.fillColor = UIColor(red: 1.0, green: 0.30, blue: 0.55, alpha: blushAlpha)
+        rightBlushNode.fillColor = UIColor(red: 1.0, green: 0.30, blue: 0.55, alpha: blushAlpha)
+
+        var blinkValue: CGFloat = 0.0
         if currentTime >= nextBlinkTime {
             let elapsed = currentTime - nextBlinkTime
             if elapsed <= blinkDuration {
                 let phase = elapsed / blinkDuration
-                uBlink.floatValue = Float(sin(phase * .pi))
+                blinkValue = CGFloat(sin(phase * .pi))
             } else {
-                uBlink.floatValue = 0.0
                 nextBlinkTime = currentTime + Double.random(in: 2.4...4.8)
             }
-        } else {
-            uBlink.floatValue = 0.0
         }
 
-        // 6. Parâmetros de cor e tensão Liquid Glass
-        uBlendK.floatValue = blendK
-        uBodyColor.vectorFloat3Value = bodyRGB
-        uAccentColor.vectorFloat3Value = accentRGB
+        updateEyesAndMouth(petting: CGFloat(smoothedPetting), blink: blinkValue)
+    }
+
+    private func updateMembraneBridge(
+        from a: CGPoint,
+        bodyRadius rA: CGFloat,
+        to b: CGPoint,
+        touchRadius rB: CGFloat,
+        tensionFactor: CGFloat,
+        fillColor: UIColor,
+        strokeColor: UIColor
+    ) {
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let d = hypot(dx, dy)
+        guard d > 4.0 else {
+            membraneBridgeNode.path = nil
+            return
+        }
+
+        let ux = dx / d
+        let uy = dy / d
+        let nx = -uy
+        let ny = ux
+
+        let widthScale = 0.55 + tensionFactor * 0.38
+        let wA = rA * widthScale
+        let wB = rB * widthScale
+        let mid = CGPoint(x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5)
+        let neckFactor = max(0.28, 0.72 - d / 160.0) * (0.75 + tensionFactor * 0.45)
+        let wMid = min(wA, wB) * neckFactor
+
+        let pA1 = CGPoint(x: a.x + nx * wA, y: a.y + ny * wA)
+        let pA2 = CGPoint(x: a.x - nx * wA, y: a.y - ny * wA)
+        let pB1 = CGPoint(x: b.x + nx * wB, y: b.y + ny * wB)
+        let pB2 = CGPoint(x: b.x - nx * wB, y: b.y - ny * wB)
+        let ctrl1 = CGPoint(x: mid.x + nx * wMid, y: mid.y + ny * wMid)
+        let ctrl2 = CGPoint(x: mid.x - nx * wMid, y: mid.y - ny * wMid)
+
+        let path = CGMutablePath()
+        path.move(to: pA1)
+        path.addQuadCurve(to: pB1, control: ctrl1)
+        path.addLine(to: pB2)
+        path.addQuadCurve(to: pA2, control: ctrl2)
+        path.closeSubpath()
+
+        membraneBridgeNode.path = path
+        membraneBridgeNode.fillColor = fillColor
+        membraneBridgeNode.strokeColor = strokeColor
+    }
+
+    private func updateEyesAndMouth(petting: CGFloat, blink: CGFloat) {
+        if petting > 0.35 {
+            // Olhinhos felizes em arco (^ ^)
+            let arc = CGMutablePath()
+            arc.move(to: CGPoint(x: -4.8, y: -1.2))
+            arc.addQuadCurve(to: CGPoint(x: 4.8, y: -1.2), control: CGPoint(x: 0, y: 4.2))
+            for eye in [leftEyeNode, rightEyeNode] {
+                eye.path = arc
+                eye.fillColor = .clear
+            }
+            leftSparkleNode.isHidden = true
+            rightSparkleNode.isHidden = true
+        } else {
+            let eyeH = max(1.2, 9.6 * (1.0 - blink * 0.86))
+            let eyeRect = CGRect(x: -4.3, y: -eyeH * 0.5, width: 8.6, height: eyeH)
+            let eyePath = CGPath(ellipseIn: eyeRect, transform: nil)
+            let featureDark = UIColor(red: 0.10, green: 0.05, blue: 0.16, alpha: 0.94)
+            for eye in [leftEyeNode, rightEyeNode] {
+                eye.path = eyePath
+                eye.fillColor = featureDark
+            }
+            let showSparkle = blink < 0.45
+            leftSparkleNode.isHidden = !showSparkle
+            rightSparkleNode.isHidden = !showSparkle
+        }
+
+        // Boquinha sorridente dinâmica
+        let halfMouthW = 4.2 + petting * 1.8
+        let smileDepth = 2.6 + petting * 1.8
+        let mouthPath = CGMutablePath()
+        mouthPath.move(to: CGPoint(x: -halfMouthW, y: -3.2))
+        mouthPath.addQuadCurve(
+            to: CGPoint(x: halfMouthW, y: -3.2),
+            control: CGPoint(x: 0, y: -3.2 - smileDepth)
+        )
+        mouthNode.path = mouthPath
     }
 }
 
-/// View SwiftUI que encapsula o shader SDF + `smin` + Liquid Glass e reconhece gestos de carinho em 360°.
+/// View SwiftUI que encapsula a cena de nós nativos do SpriteKit e reconhece gestos de carinho em 360°.
 struct JellyPetMembraneView: View {
     @Bindable var petState: JellyPetState
     @Binding var snackTriggerCount: Int
